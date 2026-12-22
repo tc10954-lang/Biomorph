@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biomorph</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="hud"><b id="stage"></b><div class="bar"><i id="hp"></i></div><div id="dna"></div><div id="bounty"></div></div>
+<div id="boss" hidden>The Terror of the Reef<div class="bar"><i id="bosshp"></i></div></div>
+<div id="msg"></div>
+<div id="start" class="panel">
+  <h1>Biomorph (previously Project Abyss)</h1>
+  <p>You are very small. Eat, grow, and claim the bounty on the Terror of the Reef.</p>
+  <p>Mouse or arrows steer. W swims, S reverses, Shift dashes, E evolves, F zaps, Esc pauses.</p>
+  <button id="play">Dive in</button>
+</div>
+<div id="editor" class="panel" hidden><h2>Evolve your creature</h2><div id="parts"></div><button id="close">Back to the water</button></div>
+<script src="lib/three.min.js"></script>
+<script src="creature.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
