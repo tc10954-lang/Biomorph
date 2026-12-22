@@ -17,43 +17,118 @@
   <div id="bounty"></div>
   <div class="hud-hint">ESC <span>PAUSE</span></div>
 </div>
-<div id="boss" hidden><div class="boss-label">APEX BOUNTY</div><strong>The Terror of the Reef</strong><div class="bar"><i id="bosshp"></i></div></div>
+
+<div id="boss" hidden>
+  <div class="boss-label">APEX BOUNTY</div>
+  <strong>The Terror of the Reef</strong>
+  <div class="bar"><i id="bosshp"></i></div>
+</div>
+
 <div id="msg"></div>
 
 <main id="start" class="menu-screen">
   <div class="menu-shade"></div>
-  <div class="menu-top"><div class="brand-mark"><span></span><span></span><span></span></div><div class="top-label">AN UNDERWATER EVOLUTION SANDBOX</div><div class="version">EARLY ACCESS BUILD</div></div>
+
+  <div class="menu-top">
+    <div class="brand-mark"><span></span><span></span><span></span></div>
+    <div class="top-label">AN UNDERWATER EVOLUTION SANDBOX</div>
+    <div class="version">EARLY ACCESS BUILD</div>
+  </div>
+
   <section class="menu-content">
-    <div class="eyebrow"><span class="eyebrow-line"></span> LIFE FINDS A WAY <span class="eyebrow-line"></span></div>
+    <div class="eyebrow">
+      <span class="eyebrow-line"></span>
+      LIFE FINDS A WAY
+      <span class="eyebrow-line"></span>
+    </div>
+
     <h1 class="game-title">BIO<span>MORPH</span></h1>
     <p class="tagline">EVOLVE. ADAPT. DOMINATE.</p>
-    <p class="menu-description">The ocean is yours to conquer.<br>Start small. Become something extraordinary.</p>
+
+    <p class="menu-description">
+      The ocean is yours to conquer.<br>
+      Start small. Become something extraordinary.
+    </p>
+
     <div class="menu-actions">
-      <button id="play" class="primary-button"><span class="button-icon">▶</span><span>DIVE IN</span><span class="button-arrow">↗</span></button>
-      <button id="howto" class="secondary-button">HOW TO PLAY <span>＋</span></button>
+      <button id="play" class="primary-button">
+        <span class="button-icon">▶</span>
+        <span>DIVE IN</span>
+        <span class="button-arrow">↗</span>
+      </button>
+
+      <button id="howto" class="secondary-button">
+        HOW TO PLAY <span>＋</span>
+      </button>
     </div>
-    <div class="menu-footnote"><span class="pulse-dot"></span> THE SHALLOWS <span class="foot-divider">/</span> WORLD 01</div>
+
+    <div class="menu-footnote">
+      <span class="pulse-dot"></span>
+      THE SHALLOWS
+      <span class="foot-divider">/</span>
+      WORLD 01
+    </div>
   </section>
+
   <div class="menu-bottom">
-    <div class="bottom-note"><span class="bottom-symbol">◈</span> EVERY CREATURE HAS A BEGINNING.</div>
-    <div class="bottom-note bottom-right">EXPLORE THE UNKNOWN <span>↓</span></div>
+    <div class="bottom-note">
+      <span class="bottom-symbol">◈</span>
+      EVERY CREATURE HAS A BEGINNING.
+    </div>
+    <div class="bottom-note bottom-right">
+      EXPLORE THE UNKNOWN <span>↓</span>
+    </div>
   </div>
 </main>
 
 <section id="howto-panel" class="modal-screen" hidden>
   <div class="modal-card">
     <div class="modal-kicker">FIELD GUIDE / 001</div>
+
     <h2>LEARN TO <span>SWIM.</span></h2>
-    <p class="modal-intro">The ocean is dangerous. Get to know your creature before you dive in.</p>
+
+    <p class="modal-intro">
+      The ocean is dangerous. Get to know your creature before you dive in.
+    </p>
+
     <div class="control-list">
-      <div class="control-row"><span class="keycap">W</span><span class="control-name">Swim forward</span><span class="keycap">S</span><span class="control-name">Reverse</span></div>
-      <div class="control-row"><span class="keycap wide">MOUSE</span><span class="control-name">Look and steer</span></div>
-      <div class="control-row"><span class="keycap wide">SHIFT</span><span class="control-name">Dash</span></div>
-      <div class="control-row"><span class="keycap">E</span><span class="control-name">Evolution editor</span></div>
-      <div class="control-row"><span class="keycap">F</span><span class="control-name">Electric zap (when unlocked)</span></div>
-      <div class="control-row"><span class="keycap">ESC</span><span class="control-name">Pause / menu</span></div>
+      <div class="control-row">
+        <span class="keycap">W</span>
+        <span class="control-name">Swim forward</span>
+        <span class="keycap">S</span>
+        <span class="control-name">Reverse</span>
+      </div>
+
+      <div class="control-row">
+        <span class="keycap wide">MOUSE</span>
+        <span class="control-name">Look and steer</span>
+      </div>
+
+      <div class="control-row">
+        <span class="keycap wide">SHIFT</span>
+        <span class="control-name">Dash</span>
+      </div>
+
+      <div class="control-row">
+        <span class="keycap">E</span>
+        <span class="control-name">Evolution editor</span>
+      </div>
+
+      <div class="control-row">
+        <span class="keycap">F</span>
+        <span class="control-name">Electric zap (when unlocked)</span>
+      </div>
+
+      <div class="control-row">
+        <span class="keycap">ESC</span>
+        <span class="control-name">Pause / menu</span>
+      </div>
     </div>
-    <button id="back-menu" class="primary-button modal-button"><span>BACK</span><span class="button-arrow">↗</span></button>
+
+    <button id="back-menu" class="primary-button modal-button">
+      <span>BACK</span>
+      <span class="button-arrow">↗</span>
+    </button>
   </div>
 </section>
 
@@ -62,8 +137,11 @@
   <h2>Evolve your creature</h2>
   <p class="editor-copy">Spend DNA to adapt your anatomy.</p>
   <div id="parts"></div>
-  <button id="close" class="secondary-button editor-back">Back to the water</button>
+  <button id="close" class="secondary-button editor-back">
+    Back to the water
+  </button>
 </div>
+
 <script src="lib/three.min.js"></script>
 <script src="creature.js"></script>
 <script src="game.js"></script>
