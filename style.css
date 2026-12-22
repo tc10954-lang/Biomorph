@@ -1,0 +1,16 @@
+* { box-sizing: border-box; }
+body { margin: 0; overflow: hidden; background: #0a4a63; color: #eafff8; font: 16px/1.5 "Trebuchet MS", Verdana, sans-serif; }
+canvas { display: block; }
+[hidden] { display: none !important; }
+#hud { position: fixed; top: 16px; left: 16px; text-shadow: 0 1px 3px #000; }
+.bar { width: 220px; height: 10px; background: #0007; border-radius: 5px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: #b8ff5c; }
+#boss { position: fixed; top: 16px; right: 16px; text-align: right; }
+#boss i { background: #ff5c7a; }
+#msg { position: fixed; bottom: 10%; width: 100%; text-align: center; font-size: 20px; text-shadow: 0 1px 4px #000; pointer-events: none; }
+.panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(420px, 92vw); max-height: 92vh; overflow: auto; padding: 24px; background: #03202ee8; border: 2px solid #5ce8d0; border-radius: 28px 8px; }
+#editor { left: auto; right: 16px; transform: translateY(-50%); width: min(340px, 92vw); }
+h1, h2 { margin: 0 0 8px; }
+button { font: inherit; padding: 8px 16px; border: 0; border-radius: 14px 4px; background: #b8ff5c; color: #06222c; cursor: pointer; }
+button:disabled { opacity: .4; cursor: default; }
+#parts button { display: block; width: 100%; margin-bottom: 8px; text-align: left; }
