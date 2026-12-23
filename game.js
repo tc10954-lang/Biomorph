@@ -956,6 +956,8 @@ function dive() {
 }
 
 addEventListener('keydown', e => {
+  if (!$('editor').hidden && (e.code === 'KeyZ' || e.code === 'KeyY')) { e.preventDefault(); e.code === 'KeyZ' ? undo() : redo(); return; }
+  if (!$('editor').hidden && e.code !== 'Escape' && e.code !== 'KeyE') return;
   keys[e.code] = true;
 
   if (e.code.startsWith('Arrow')) {
@@ -1010,7 +1012,7 @@ $('back-menu').onclick = () => {
   $('start').hidden = false;
 };
 
-renderer.domElement.onclick = () => { if ($('editor').hidden) lock(); };
+renderer.domElement.onclick = () => { if ($('editor').hidden && !paused) lock(); };
 
 // ---------- Simulation ----------
 
