@@ -1,6 +1,12 @@
 const $ = id => document.getElementById(id);
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = THREE.MathUtils.clamp;
+// Shared material helper used by rocks, coral, wreckage and food.
+const mat = (colour, roughness = .82) => new THREE.MeshStandardMaterial({
+  color: colour,
+  roughness: roughness,
+  metalness: 0
+});
 const R = 140;
 
 // The seabed is deliberately uneven.
