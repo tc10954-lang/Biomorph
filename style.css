@@ -572,3 +572,14 @@ button { font: inherit; cursor: pointer; }
     grid-column: 2;
   }
 }
+
+/* Creature lab */
+#editor.editor-panel { position: fixed; inset: 16px 16px 16px auto; width: 340px; max-width: none; max-height: none; transform: none; animation: none; overflow: auto; }
+body.editing #hud, body.editing #boss { display: none; }
+#msg { pointer-events: none; }
+#lab label, #lab input { display: block; width: 100%; }
+#lab button { width: calc(50% - 4px); margin: 2px; padding: 8px; border: 1px solid #5ce8d055; border-radius: 8px; background: #ffffff0d; color: inherit; font: inherit; cursor: pointer; }
+#lab button.on { border-color: #b8ff5c; background: #b8ff5c33; }
+#lab button:disabled { opacity: .4; cursor: default; }
+#lab small { display: block; opacity: .7; }
+#lab button.swatch { width: 32px; height: 32px; border-radius: 50%; }
