@@ -679,7 +679,7 @@ function updateSchools(t) {
       const x = school.x + Math.cos(angle) * off.r;
       const z = school.z + Math.sin(angle) * off.r;
       const y = school.y + off.y + Math.sin(angle * 1.8) * .8;
-      const direction = angle + Math.PI * .5;
+      const direction = -angle;
 
       fishDummy.position.set(x, y, z);
       fishDummy.rotation.set(Math.sin(angle) * .08, direction, 0);
@@ -762,12 +762,15 @@ const me = {
   zapCd: 0
 };
 
-const maxHp = () => 60 + me.stage * 40 + me.parts.armour * 35;
+const maxHp = () => statsOf(design, me.stage).hp;
+let stats;
 let body;
 
 function rebuild() {
   const old = body;
-  body = makeCreature(0x4df0b5, me.parts);
+  body = buildCreature(design);
+  stats = statsOf(design, me.stage);
+  scene.fog.density = stats.fog;
   body.rotation.order = 'YXZ';
 
   if (old) {
@@ -853,6 +856,7 @@ const npcs = [];
 function spawn(c) {
   c.hp = c.k.hp;
   c.dead = false;
+  c.toxT = 0;
   c.mesh.visible = true;
 
   do {
@@ -942,44 +946,13 @@ let paused = true;
 const lock = () => renderer.domElement.requestPointerLock();
 
 function dive() {
+  closeLab();
   $('start').hidden = true;
   $('editor').hidden = true;
   $('howto-panel').hidden = true;
 
   paused = false;
   lock();
-}
-
-function drawParts() {
-  $('parts').innerHTML = `<p>${me.dna} DNA to spend</p>`;
-
-  for (const [id, [label, stage, cost]] of Object.entries(PARTS)) {
-    const lv = me.parts[id];
-    const price = cost * (lv + 1);
-    const b = document.createElement('button');
-
-    b.textContent = lv >= 3
-      ? `${label} (maxed)`
-      : me.stage < stage
-        ? `${label} (needs ${STAGES[stage][0]})`
-        : `${label}. Level ${lv + 1}, ${price} DNA`;
-
-    b.disabled = lv >= 3 || me.stage < stage || me.dna < price;
-
-    b.onclick = () => {
-      me.dna -= price;
-      me.parts[id]++;
-
-      if (id === 'armour') {
-        me.hp += 35;
-      }
-
-      rebuild();
-      drawParts();
-    };
-
-    $('parts').append(b);
-  }
 }
 
 addEventListener('keydown', e => {
@@ -997,7 +970,7 @@ addEventListener('keydown', e => {
     paused = true;
     $('editor').hidden = false;
     document.exitPointerLock();
-    drawParts();
+    openLab();
   }
 });
 
@@ -1006,7 +979,7 @@ addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('mousemove', e => {
   if (!document.pointerLockElement) return;
 
-  me.yaw -= e.movementX * .0025;
+  me.yaw -= e.movementX * .0025 * stats.turn;
   me.pitch = clamp(me.pitch + e.movementY * .0025, -1.2, 1.2);
 });
 
@@ -1037,7 +1010,7 @@ $('back-menu').onclick = () => {
   $('start').hidden = false;
 };
 
-renderer.domElement.onclick = lock;
+renderer.domElement.onclick = () => { if ($('editor').hidden) lock(); };
 
 // ---------- Simulation ----------
 
@@ -1049,7 +1022,7 @@ function update(dt, t) {
   me.yaw += (
     (keys.ArrowLeft ? 1 : 0) -
     (keys.ArrowRight ? 1 : 0)
-  ) * 2 * dt;
+  ) * 2 * stats.turn * dt;
 
   me.pitch = clamp(
     me.pitch +
@@ -1072,7 +1045,7 @@ function update(dt, t) {
 
   const speed = (
     keys.KeyW || dash
-      ? 9 + me.parts.tail * 3
+      ? stats.speed
       : keys.KeyS
         ? -3
         : 0
@@ -1082,9 +1055,9 @@ function update(dt, t) {
 
   p.x = clamp(p.x, -R, R);
   p.z = clamp(p.z, -R, R);
-  p.y = clamp(p.y, floorY(p.x, p.z) + 4 + s, 47);
+  p.y = clamp(p.y, floorY(p.x, p.z) + s, 47);
 
-  body.userData.tail.rotation.y = Math.sin(t * (speed ? 12 : 4)) * .4;
+  wiggle(body, t * (speed ? 12 : 4));
 
   for (const f of food) {
     f.rotation.y += dt * 1.4;
@@ -1133,7 +1106,7 @@ function update(dt, t) {
         goal = beamAt;
       }
     } else {
-      const threat = d < 10
+      const threat = d < 10 && !stats.lure
         ? body
         : npcs.find(o =>
             !o.dead &&
@@ -1146,6 +1119,8 @@ function update(dt, t) {
         flee = true;
       }
     }
+
+    if (!hunter && !flee && d < stats.lure * 14) goal = p;
 
     if (goal) {
       c.dir.lerp(
@@ -1186,37 +1161,39 @@ function update(dt, t) {
     }
 
     m.lookAt(tmp.copy(m.position).add(c.dir));
-    m.userData.tail.rotation.y = Math.sin(t * 8 + k.size) * .4;
+    wiggle(m, t * 8 + k.size);
     m.visible = d < 125;
 
     c.cd -= dt;
+    if (c.toxT > 0) { c.toxT -= dt; hurt(c, c.tox * dt); }
 
-    if (d < (s + k.size) * 1.1) {
+    if (d < (s + k.size) * 1.1 + stats.reach * s) {
       if (me.bite <= 0) {
         me.bite = .5;
-        hurt(c, 8 + me.stage * 5 + me.parts.jaws * 7);
+        if (stats.tox) { c.tox = stats.tox; c.toxT = 4; }
+        hurt(c, stats.bite);
       }
 
-      if (hunter && c.cd <= 0 && !c.dead) {
+      if (hunter && c.cd <= 0 && !c.dead && d < (s + k.size) * 1.1) {
         c.cd = 1.2;
 
-        me.hp -= k.dmg * (1 - me.parts.armour * .12);
+        me.hp -= k.dmg * (1 - stats.guard);
 
-        if (me.parts.spikes) {
-          hurt(c, me.parts.spikes * 6);
+        if (stats.thorns) {
+          hurt(c, stats.thorns);
         }
       }
     }
   }
 
-  if (keys.KeyF && me.parts.zap && me.zapCd <= 0) {
+  if (keys.KeyF && stats.zap && me.zapCd <= 0) {
     me.zapCd = 4;
     flash.position.copy(p);
     flash.intensity = 8;
 
     for (const c of npcs) {
-      if (c.mesh.position.distanceTo(p) < 8 + me.parts.zap * 3) {
-        hurt(c, me.parts.zap * 18);
+      if (c.mesh.position.distanceTo(p) < 8 + stats.zap * 3) {
+        hurt(c, stats.zap * 18);
       }
     }
   }
@@ -1259,6 +1236,7 @@ function frame() {
 
   const dt = Math.min(clock.getDelta(), .05);
   const t = clock.elapsedTime;
+  if (!$('editor').hidden) return labRender(t);
 
   // Ambient movement continues behind the menus for a living-world backdrop.
   updateAmbient(dt, t);
