@@ -622,3 +622,4 @@ body.editing canvas{cursor:crosshair;}
 #map { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #03131cf2; color: #eafff8; }
 #map[hidden] { display: none; }
 #map canvas { border: 2px solid #5ce8d0; border-radius: 12px; cursor: pointer; }
+#map canvas { touch-action: none; cursor: grab; } #map p { margin: 0 0 10px; }
