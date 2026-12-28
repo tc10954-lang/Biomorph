@@ -7,7 +7,7 @@ color: colour,
 roughness: roughness,
 metalness: 0
 });
-const R = 140;
+const R = 300;
 // The seabed is deliberately uneven.
 const floorY = (x, z) => {
 const hills = Math.sin(x * .027) * 3.8 + Math.cos(z * .031) * 3.2;
@@ -45,7 +45,7 @@ reefFill
 // ---------- World: THE SHALLOWS ----------
 function buildSeabed() {
 const size = R * 2.25;
-const geo = new THREE.PlaneGeometry(size, size, 144, 144).rotateX(-Math.PI / 2);
+const geo = new THREE.PlaneGeometry(size, size, 240, 240).rotateX(-Math.PI / 2);
 const positions = geo.attributes.position;
 const colors = new Float32Array(positions.count * 3);
 const deepColor = new THREE.Color(0x294c59);
@@ -127,6 +127,7 @@ dummy.scale.set(sx, sy, sz);
 dummy.rotation.set(rand(-.3, .3), rand(0, Math.PI * 2), rand(-.3, .3));
 dummy.updateMatrix();
 mesh.setMatrixAt(i, dummy.matrix);
+if (maxScale > 2) addObstacle(dummy.position, Math.max(sx, sz) * .85);
 }
 mesh.frustumCulled = false;
 scene.add(mesh);
@@ -599,6 +600,7 @@ beaconBase.rotation.x = Math.PI / 2;
 beaconBase.position.copy(beamAt);
 scene.add(beaconBase);
 // ---------- Player ----------
+buildRegions();
 const STAGES = [
 ['Microbe', 0, .45],
 ['Small Organism', 60, .9],
@@ -654,7 +656,7 @@ const foodGeo = new THREE.OctahedronGeometry(.25);
 const foodMat = mat(0xffe58b, .65);
 foodMat.emissive.set(0xffe58b);
 foodMat.emissiveIntensity = 0.7;
-const food = Array.from({ length: 320 }, (_, i) => {
+const food = Array.from({ length: 900 }, (_, i) => {
 const f = new THREE.Mesh(foodGeo, foodMat);
 place(f, i < 140 ? 32 : R);
 f.userData.phase = rand(0, Math.PI * 2);
@@ -704,13 +706,14 @@ c.hp = c.k.hp;
 c.dead = false;
 c.toxT = 0;
 c.mesh.visible = true;
-do {
-place(c.mesh);
-} while (c.mesh.position.distanceTo(body.position) < 45);
+homePlace(c);
 if (c.kind === 'boss') {
 c.mesh.position.copy(beamAt);
 }
 }
+Object.assign(KINDS, NEW_KINDS);
+KINDS.nibbler.n = 80;
+KINDS.snapper.n = 18;
 for (const [kind, k] of Object.entries(KINDS)) {
 for (let i = 0; i < k.n; i++) {
 const mesh = makeCreature(k.color, k.parts);
@@ -727,7 +730,7 @@ npcs.push(c);
 spawn(c);
 }
 }
-const boss = npcs[npcs.length - 1];
+const boss = npcs.find(c => c.kind === 'boss');
 // ---------- Rules ----------
 let msgTimer;
 function say(text) {
@@ -749,9 +752,7 @@ say(`You've evolved into a ${next[0]}. Press E.`);
 function kill(c) {
 c.dead = true;
 c.mesh.visible = false;
-if (c !== boss) {
-setTimeout(() => spawn(c), 8000);
-}
+
 }
 function hurt(c, dmg) {
 if (c.dead) return;
@@ -778,6 +779,7 @@ paused = false;
 lock();
 }
 addEventListener('keydown', e => {
+if (e.target.matches('input')) return;
 if (!$('editor').hidden && (e.code === 'KeyZ' || e.code === 'KeyY')) { e.preventDefault(); e.code === 'KeyZ' ? undo() : redo(); return; }
 if (!$('editor').hidden && e.code !== 'Escape' && e.code !== 'KeyE') return;
 keys[e.code] = true;
@@ -801,7 +803,7 @@ me.yaw -= e.movementX * .0025 * stats.turn;
 me.pitch = clamp(me.pitch + e.movementY * .0025, -1.2, 1.2);
 });
 document.addEventListener('pointerlockchange', () => {
-if (document.pointerLockElement || !$('editor').hidden) return;
+if (document.pointerLockElement || !$('editor').hidden || mapOpen) return;
 paused = true;
 $('start').hidden = false;
 const playLabel = $('play').querySelector('span:nth-child(2)');
@@ -867,98 +869,7 @@ if (f.position.distanceTo(p) < s + .5) {
   gain(2);
 }
 }
-for (const c of npcs) {
-if (c.dead) continue;
-const m = c.mesh;
- const k = c.k;
- const d = m.position.distanceTo(p);
- const hunter = k.dmg > 0;
- let goal = null;
- let flee = false;
- if (hunter) {
-   if (d < (c === boss ? 35 : 22)) {
-     goal = p;
-   } else {
-     const prey = npcs.find(o =>
-       !o.dead &&
-       o.kind === 'nibbler' &&
-       o.mesh.position.distanceTo(m.position) < 14
-     );
-     if (prey) {
-       goal = prey.mesh.position;
-       if (goal.distanceTo(m.position) < k.size * 1.3) {
-         kill(prey);
-       }
-     }
-   }
-   if (c === boss && m.position.distanceTo(beamAt) > 55) {
-     goal = beamAt;
-   }
- } else {
-   const threat = d < 10 && !stats.lure
-     ? body
-     : npcs.find(o =>
-         !o.dead &&
-         o.k.dmg &&
-         o.mesh.position.distanceTo(m.position) < 9
-       )?.mesh;
-   if (threat) {
-     goal = threat.position;
-     flee = true;
-   }
- }
- if (!hunter && !flee && d < stats.lure * 14) goal = p;
- if (goal) {
-   c.dir.lerp(
-     tmp.subVectors(goal, m.position)
-       .normalize()
-       .multiplyScalar(flee ? -1 : 1),
-     Math.min(1, 3 * dt)
-   ).normalize();
- } else {
-   c.dir.x += rand(-1, 1) * dt;
-   c.dir.z += rand(-1, 1) * dt;
-   c.dir.y *= .98;
-   c.dir.normalize();
- }
- m.position.addScaledVector(
-   c.dir,
-   k.speed * (goal ? 1 : .35) * dt
- );
- if (Math.abs(m.position.x) > R) {
-   c.dir.x = -Math.sign(m.position.x);
- }
- if (Math.abs(m.position.z) > R) {
-   c.dir.z = -Math.sign(m.position.z);
- }
- const low = floorY(m.position.x, m.position.z) + k.size + 2;
- if (m.position.y < low) {
-   m.position.y = low;
-   c.dir.y = Math.abs(c.dir.y);
- }
- if (m.position.y > 47) {
-   c.dir.y = -Math.abs(c.dir.y);
- }
- m.lookAt(tmp.copy(m.position).add(c.dir));
- wiggle(m, t * 8 + k.size);
- m.visible = d < 125;
- c.cd -= dt;
- if (c.toxT > 0) { c.toxT -= dt; hurt(c, c.tox * dt); }
- if (d < (s + k.size) * 1.1 + stats.reach * s) {
-   if (me.bite <= 0) {
-     me.bite = .5;
-     if (stats.tox) { c.tox = stats.tox; c.toxT = 4; }
-     hurt(c, stats.bite);
-   }
-   if (hunter && c.cd <= 0 && !c.dead && d < (s + k.size) * 1.1) {
-     c.cd = 1.2;
-     me.hp -= k.dmg * (1 - stats.guard);
-     if (stats.thorns) {
-       hurt(c, stats.thorns);
-     }
-   }
- }
-}
+ecoStep(dt, t, p, s);
 if (keys.KeyF && stats.zap && me.zapCd <= 0) {
 me.zapCd = 4;
 flash.position.copy(p);
@@ -1029,3 +940,5 @@ camera.lookAt(p);
 renderer.render(scene, camera);
 }
 frame();
+
+initMap();
