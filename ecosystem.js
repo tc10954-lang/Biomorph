@@ -13,9 +13,11 @@ const NEW_KINDS = {
   lurker: { color: 0x3f7a4a, size: 1.5, hp: 70, speed: 12, dmg: 13, dna: 45, n: 8, parts: { jaws: 3, spikes: 1 } },
   deep: { color: 0x3152a8, size: 2.1, hp: 130, speed: 8.5, dmg: 16, dna: 70, n: 8, parts: { jaws: 2, armour: 2, tail: 2 } }
 };
+const solids = [], marks = [];
 const grid = new Map(), cell = (x, z) => Math.floor(x / 20) + ',' + Math.floor(z / 20);
 function addObstacle(pos, r) {
   const o = { p: pos.clone(), r };
+  solids.push(o);
   const keys = new Set();
   for (const dx of [-r - 3, 0, r + 3]) for (const dz of [-r - 3, 0, r + 3]) keys.add(cell(pos.x + dx, pos.z + dz));
   for (const k of keys) (grid.get(k) || grid.set(k, []).get(k)).push(o);
@@ -37,12 +39,14 @@ function buildRegions() {
   for (let i = 0; i < 16; i++) {
     const a = i / 16 * Math.PI * 2, h = rand(6, 20), x = -190 + Math.cos(a) * 30, z = -190 + Math.sin(a) * 30;
     put(pillar, stone, x, h / 2, z).scale.y = h;
+    marks.push(['pillar', x, z]);
     addObstacle(new THREE.Vector3(x, floorY(x, z) + 4, z), 3);
     if (i % 4 === 0) put(slab, stone, x, h + 1, z).rotation.y = -a;
   }
   const cone = new THREE.ConeGeometry(4, 11, 7), ember = new THREE.MeshBasicMaterial({ color: 0xff7a2f }), ball = new THREE.SphereGeometry(1.1, 8, 6);
   for (let i = 0; i < 14; i++) {
     const x = 200 + rand(-45, 45), z = -190 + rand(-45, 45);
+    marks.push(['vent', x, z]);
     put(cone, darkRockMat, x, 5, z); put(ball, ember, x, 11, z);
     addObstacle(new THREE.Vector3(x, floorY(x, z) + 4, z), 4);
   }
@@ -134,57 +138,4 @@ function ecoStep(dt, t, p, s) {
       }
     }
   }
-}
-let mapOpen = false, wasPaused = true, mapTimer;
-function initMap() {
-  const box = document.createElement('div'), view = document.createElement('canvas'), land = document.createElement('canvas');
-  box.id = 'map'; box.hidden = true;
-  box.innerHTML = '<p>Click a discovered region to fast travel. M or Esc closes.</p>';
-  box.append(view);
-  document.body.append(box);
-  const open = document.createElement('button');
-  open.textContent = 'World map (M)'; open.className = 'secondary-button';
-  $('start').append(open);
-  land.width = land.height = 200;
-  const g = land.getContext('2d');
-  for (let i = 0; i < 200; i++) for (let j = 0; j < 200; j++) {
-    const h = floorY(i * R / 100 - R, j * R / 100 - R);
-    g.fillStyle = `hsl(192 55% ${Math.max(8, Math.min(48, (h + 34) * 1.5))}%)`;
-    g.fillRect(i, j, 1, 1);
-  }
-  const px = v => (v + R) / (2 * R) * view.width;
-  const draw = () => {
-    const c = view.getContext('2d'), dot = (x, z, r, colour) => { c.fillStyle = colour; c.beginPath(); c.arc(px(x), px(z), r, 0, 7); c.fill(); };
-    c.drawImage(land, 0, 0, view.width, view.height);
-    for (const n of npcs) if (!n.dead && n !== boss) dot(n.mesh.position.x, n.mesh.position.z, n.k.dmg ? 3 : 2, n.k.dmg ? '#ff6a5a' : '#ffe58b');
-    c.font = '600 13px system-ui'; c.textAlign = 'center';
-    for (const z of Object.values(ZONES)) {
-      c.strokeStyle = z.colour; c.lineWidth = 2; c.beginPath(); c.arc(px(z.x), px(z.z), px(z.r - R), 0, 7); c.stroke();
-      c.fillStyle = '#fff'; c.fillText(z.seen ? z.name : '???', px(z.x), px(z.z));
-    }
-    if (!boss.dead) dot(boss.mesh.position.x, boss.mesh.position.z, 7, '#ff1f5a');
-    c.save(); c.translate(px(body.position.x), px(body.position.z)); c.rotate(-me.yaw);
-    c.fillStyle = '#4df0b5'; c.beginPath(); c.moveTo(0, 11); c.lineTo(7, -7); c.lineTo(-7, -7); c.fill(); c.restore();
-  };
-  const toggle = () => {
-    if (!$('editor').hidden) return;
-    mapOpen = !mapOpen; box.hidden = !mapOpen;
-    if (mapOpen) {
-      wasPaused = paused; paused = true; document.exitPointerLock();
-      view.width = view.height = Math.min(innerWidth - 32, innerHeight - 90);
-      draw(); mapTimer = setInterval(draw, 200);
-    } else {
-      clearInterval(mapTimer); paused = wasPaused;
-      if (!paused) lock();
-    }
-  };
-  open.onclick = toggle;
-  addEventListener('keydown', e => { if (!e.repeat && (e.code === 'KeyM' || (e.code === 'Escape' && mapOpen))) toggle(); });
-  view.onclick = e => {
-    const r = view.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 * R - R, z = (e.clientY - r.top) / r.height * 2 * R - R;
-    const to = Object.values(ZONES).find(q => q.seen && Math.hypot(x - q.x, z - q.z) < q.r);
-    if (!to) return;
-    body.position.set(to.x, floorY(to.x, to.z) + 14, to.z);
-    toggle();
-  };
 }
