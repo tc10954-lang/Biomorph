@@ -139,38 +139,107 @@ const box = document.createElement('div');
 box.id = 'gen'; box.hidden = true;
 document.body.append(box);
 const css = document.createElement('style');
-css.textContent = '#gen{position:fixed;inset:0;z-index:30;overflow:auto;padding:24px;background:#03131cf5;color:#eafff8}#gen[hidden]{display:none}#gen button,#gen select{font:inherit;margin:4px;padding:6px 10px}#gen section{border:1px solid #5ce8d066;border-radius:12px;padding:12px;margin:8px 0}';
+css.textContent = `#gen{position:fixed;inset:0;z-index:30;overflow:auto;padding:20px max(20px,calc(50% - 560px));background:radial-gradient(circle at 50% 0,#0d4356,#03131c 70%);color:#eafff8}
+#gen[hidden]{display:none}#gen header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}#gen h2,#gen h3{margin:6px 0}
+#gen button{font:inherit;font-size:13px;padding:6px 12px;margin:3px 3px 0 0;border:1px solid #5ce8d066;border-radius:20px;background:#ffffff0d;color:inherit;cursor:pointer}
+#gen button.go{background:#b8ff5c;border-color:#b8ff5c;color:#06222c;font-weight:700}#gen button.on{background:#5ce8d0;color:#06222c}#gen button:disabled{opacity:.4;cursor:default}
+#gen .dna{padding:6px 14px;border-radius:20px;background:#b8ff5c22;color:#b8ff5c;font-weight:700}
+#gen .pair{display:grid;grid-template-columns:1fr minmax(220px,1.1fr) 1fr;gap:12px;margin:12px 0}#gen .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+#gen article,#gen .odds{background:#ffffff0a;border:1px solid #5ce8d033;border-radius:16px;padding:10px}#gen article.r2{border-color:#c58cff;box-shadow:0 0 18px #c58cff44}#gen article.r3{border-color:#ffd24a;box-shadow:0 0 22px #ffd24a66}
+#gen img{display:block;width:100%;aspect-ratio:8/5;object-fit:contain;border-radius:10px;background:radial-gradient(circle,#15607a,#06202c)}
+#gen .chip{display:inline-block;font-size:12px;padding:2px 8px;margin:2px;border-radius:10px;background:#ffffff14}#gen .t1{background:#3fbf7f55}#gen .t2{background:#8d5cff77}#gen .t3{background:#ffd24a;color:#231a00;font-weight:700}
+#gen small{opacity:.65;display:block}#gen ul{list-style:none;border-left:2px solid #5ce8d055;padding-left:14px;margin:4px 0}
+@media(max-width:700px){#gen .pair{grid-template-columns:1fr}}`;
 document.head.append(css);
-let clutch = [], was = true, pair = [0, 0];
+
+// Portraits are drawn once per genome on a small renderer of their own.
+let studio, stage, eye;
+const shots = new Map();
+function portrait(r) {
+  const base = (KINDS[r.kind] && KINDS[r.kind].color) || design.colour, id = base + JSON.stringify(r.genes);
+  if (shots.has(id)) return shots.get(id);
+  if (!studio) {
+    studio = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    studio.setSize(320, 200);
+    stage = new THREE.Scene();
+    const sun = new THREE.DirectionalLight(0xffffff, .9);
+    sun.position.set(3, 5, 4);
+    stage.add(sun, new THREE.HemisphereLight(0xcffaff, 0x2a1c44, 1));
+    eye = new THREE.PerspectiveCamera(35, 1.6, .1, 100);
+  }
+  const v = l => show(r.genes, l)[1], parts = [];
+  const add = (pid, ...u) => parts.push({ id: pid, u: new THREE.Vector3(...u).normalize().toArray() });
+  add('eye', .5, .45, .74); add('fin', 1, -.1, 0); add(v('tail'), 0, 0, -1);
+  if (v('eyes')) add('eye', .3, .75, .55);
+  if (v('crest')) add(v('crest'), 0, 1, .1);
+  const m = buildCreature({ len: v('length'), girth: v('girth'), colour: v('colour') || base, accent: 0xfff3d6, pattern: v('pattern'), finish: v('finish'), parts });
+  stage.add(m);
+  const ball = new THREE.Box3().setFromObject(m).getBoundingSphere(new THREE.Sphere());
+  eye.position.set(.85, .4, .35).normalize().multiplyScalar(ball.radius * 2.6).add(ball.center);
+  eye.lookAt(ball.center);
+  studio.render(stage, eye);
+  const url = studio.domElement.toDataURL();
+  stage.remove(m);
+  m.traverse(o => { if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+  shots.set(id, url);
+  return url;
+}
+
+let clutch = [], was = true, pair = [0, 0], family = null, note = '';
 const all = () => [you(), ...store.bank];
-const tree = (r, d = 0) => `${'   '.repeat(d)}${r.name}, gen ${r.gen}: ${r.look || look(r.genes)}\n` + (r.parents || []).map(p => tree(p, d + 1)).join('');
-const card = (r, buttons) => `<section><b>${r.name}</b>, generation ${r.gen}<br>${Object.keys(LOCI).map(l => { const a = show(r.genes, l), hidden = r.genes[l].find(n => n !== a[0]); return `${a[0]}${a[3] ? ` [${TIERS[a[3]]}]` : ''}${hidden ? ` (carries ${hidden})` : ''}`; }).join(' · ')}${r.mutations.length ? `<br><b>Mutation:</b> ${r.mutations.join(', ')}` : ''}<br>${buttons}</section>`;
-function draw(ancestry = '') {
-  const options = n => all().map((r, i) => `<option value="${i}"${pair[n] === i ? ' selected' : ''}>${r.name}</option>`).join('');
-  box.innerHTML = `<h2>Genetics lab (G closes)</h2><p>${me.dna} DNA. Press V beside a creature to sample it, then choose two different parents.</p>
-    <select data-p="0">${options(0)}</select><select data-p="1">${options(1)}</select><button data-a="breed">Breed 3 offspring (25 DNA)</button>
-    ${clutch.map((r, i) => card(r, `<button data-a="adopt" data-i="${i}">Become this</button><button data-a="keep" data-i="${i}">Keep in gene bank</button>`)).join('')}
-    <h3>Gene bank</h3>${all().map((r, i) => card(r, `<button data-a="tree" data-i="${i}">Ancestry</button>`)).join('')}<pre>${ancestry}</pre>`;
+const rarest = r => Math.max(...Object.keys(LOCI).map(l => show(r.genes, l)[3]));
+const chips = r => Object.keys(LOCI).map(l => { const a = show(r.genes, l); return `<span class="chip t${a[3]}" title="${TIERS[a[3]]} ${l}">${a[0] === 'average' ? 'average ' + l : a[0]}</span>`; }).join('');
+const carries = r => Object.keys(LOCI).map(l => r.genes[l].find(n => n !== show(r.genes, l)[0])).filter(Boolean);
+const card = (r, buttons = '') => `<article class="r${rarest(r)}"><img alt="${r.name}" src="${portrait(r)}"><b>${r.name}</b> · generation ${r.gen}<div>${chips(r)}</div>${carries(r).length ? `<small>Hidden genes: ${carries(r).join(', ')}</small>` : ''}${r.mutations.length ? `<small>✦ Mutation: ${r.mutations.join(', ')}</small>` : ''}${buttons}</article>`;
+// Exact Mendelian chances for each trait, before mutations.
+function odds(a, b) {
+  return Object.keys(LOCI).map(l => {
+    const tally = {};
+    for (const x of a.genes[l]) for (const y of b.genes[l]) { const n = show({ [l]: [x, y] }, l)[0]; tally[n] = (tally[n] || 0) + 25; }
+    return `<div><small>${l}</small>${Object.entries(tally).map(([n, p]) => `<span class="chip t${allele(l, n)[3]}">${n} ${p}%</span>`).join('')}</div>`;
+  }).join('');
+}
+const tree = r => `<li><b>${r.name}</b> · gen ${r.gen}<small>${r.look || look(r.genes)}</small>${(r.parents || []).length ? `<ul>${r.parents.map(tree).join('')}</ul>` : ''}</li>`;
+function draw() {
+  const list = all(), [a, b] = pair.map(n => list[n]), ready = a !== b && me.dna >= 25;
+  const scroll = box.scrollTop;
+  box.innerHTML = `<header><h2>🧬 Genetics Lab</h2><span><span class="dna">${me.dna} DNA</span> <button data-a="close">Close (G)</button></span></header>
+    <div class="pair">${card(a, '<small>Parent A</small>')}
+      <div class="odds"><h3>Offspring odds</h3>${a === b ? '<p>Pick two different parents from the gene bank. Press V beside a creature to sample more.</p>' : odds(a, b)}
+        <button class="go" data-a="breed"${ready ? '' : ' disabled'}>Breed 3 offspring · 25 DNA</button><small>${note || (me.dna < 25 ? 'Not enough DNA yet.' : '')}</small></div>
+      ${card(b, '<small>Parent B</small>')}</div>
+    ${clutch.length ? `<h3>New clutch</h3><div class="grid">${clutch.map((r, i) => card(r, `<button class="go" data-a="adopt" data-i="${i}">Become this</button><button data-a="keep" data-i="${i}">Keep</button>`)).join('')}</div>` : ''}
+    ${family !== null ? `<h3>Family tree <button data-a="hide">Hide</button></h3><ul>${tree(list[family])}</ul>` : ''}
+    <h3>Gene bank (${list.length})</h3><div class="grid">${list.map((r, i) => card(r, [0, 1].map(n => `<button data-a="p${n}" data-i="${i}" class="${pair[n] === i ? 'on' : ''}">Parent ${'AB'[n]}</button>`).join('') + `<button data-a="tree" data-i="${i}">Family tree</button>`)).join('')}</div>`;
+  box.scrollTop = scroll;
 }
 function toggle() {
   if (box.hidden && (!$('editor').hidden || mapOpen)) return;
   box.hidden = !box.hidden;
   mapOpen = !box.hidden; // stops the pause menu covering the lab
-  if (!box.hidden) { was = paused; paused = true; document.exitPointerLock(); draw(); }
-  else { paused = was; if (!paused) lock(); }
+  if (!box.hidden) {
+    was = paused; paused = true; document.exitPointerLock(); note = '';
+    if (pair[0] === pair[1] && store.bank.length) pair = [0, store.bank.length];
+    draw();
+  } else { paused = was; if (!paused) lock(); }
 }
-box.onchange = e => { pair[+e.target.dataset.p] = +e.target.value; };
 box.onclick = e => {
-  const { a, i } = e.target.dataset;
+  const hit = e.target.closest('[data-a]');
+  if (!hit) return;
+  const { a, i } = hit.dataset;
+  note = '';
+  if (a === 'close') return toggle();
   if (a === 'breed') {
     const [x, y] = pair.map(n => all()[n]);
-    if (x === y) return alert('Choose two different parents.');
-    if (me.dna < 25) return alert('You need 25 DNA.');
+    if (x === y || me.dna < 25) return;
     me.dna -= 25;
-    clutch = [0, 1, 2].map(() => child(x, y)); save(); draw();
-  } else if (a === 'adopt') { adopt(clutch[i]); draw(); }
-  else if (a === 'keep') { store.bank.push(clutch.splice(i, 1)[0]); save(); draw(); }
-  else if (a === 'tree') draw(tree(all()[i]));
+    clutch = [0, 1, 2].map(() => child(x, y)); save();
+  } else if (a === 'adopt') { adopt(clutch[i]); note = 'You now carry those genes.'; }
+  else if (a === 'keep') { store.bank.push(clutch.splice(i, 1)[0]); save(); note = 'Added to your gene bank.'; }
+  else if (a === 'p0' || a === 'p1') { pair[+a[1]] = +i; box.scrollTop = 0; }
+  else if (a === 'tree') family = +i;
+  else if (a === 'hide') family = null;
+  draw();
 };
 addEventListener('keydown', e => {
   if (e.target.matches('input')) return;
