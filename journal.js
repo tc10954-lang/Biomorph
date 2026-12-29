@@ -255,8 +255,8 @@ if (!window.BIOMORPH_UNLOCKS) window.BIOMORPH_UNLOCKS = id => lockReason(id);
       trophic: hunter ? (kind === 'boss' ? 'Apex predator' : kind === 'lurker' ? 'Ambush piscivore' : 'Pursuit piscivore')
         : (kind === 'grazer' ? 'Kelp planktivore' : 'Shoaling planktivore'),
       alert: alertRadius(kind), engage: engageRadius(kind), idle: idleFactor(kind),
-      study: studyTime(kind), need: specimensNeeded(kind),
-      length: 2 * r[2] * k.size, girth: 2 * r[0] * k.size,
+study: studyTime(kind) * (window.BIOMORPH_EVOLUTION ? window.BIOMORPH_EVOLUTION.modifiers.studyMul() : 1), need: specimensNeeded(kind),
+       length: 2 * r[2] * k.size, girth: 2 * r[0] * k.size,
       playerLength: 2 * r[2] * (b && b.scale ? b.scale.x : 1),
       strikePct: s.hp ? clamp(k.dmg * (1 - (s.guard || 0)) / s.hp * 100, 0, 100) : 0,
       faster: k.speed > (s.speed || 12),
