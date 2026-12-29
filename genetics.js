@@ -123,7 +123,7 @@ const you = () => {
   return store.you;
 };
 function adopt(r) {
-  const v = l => show(r.genes, l)[1], free = id => !window.BIOMORPH_UNLOCKS || window.BIOMORPH_UNLOCKS(id) !== false;
+const v = l => show(r.genes, l)[1], free = id => !window.BIOMORPH_UNLOCKS || !window.BIOMORPH_UNLOCKS(id); 
   Object.assign(design, { len: v('length'), girth: v('girth'), pattern: v('pattern'), finish: v('finish') });
   if (v('colour')) design.colour = v('colour');
   design.parts = design.parts.filter(p => !p.gene);
