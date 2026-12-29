@@ -2,9 +2,11 @@
    BIOMORPH — ADVANCED EVOLUTION SYSTEM
    Owns: lifetime/spendable DNA, six stages + milestones, six branches,
    hybrids, branch mastery, genome capacity, equip vs unlock, respec,
-   persistence, and the SINGLE shared anatomical permission check
-   (window.BIOMORPH_UNLOCKS) used by Lab, Genetics and Journal.
-   Integration is additive: gain/update/statsOf are wrapped, never replaced.
+   persistence (progression + explored regions + creature body), and the
+   SINGLE shared anatomical permission check (window.BIOMORPH_UNLOCKS)
+   used by Lab, Genetics and Journal.
+   Integration is additive: gain/update/statsOf/refresh/rebuild/openLab are
+   wrapped, never replaced. No other file is modified by this module.
    ═══════════════════════════════════════════════════════════════════════ */
 (function () {
 'use strict';
@@ -14,12 +16,15 @@ window.__biomorphEvolution = true;
 /* ── config (balancing lives here) ─────────────────────────────────── */
 const CFG = {
   key: 'biomorph.evolution.v1',
+  worldKey: 'biomorph.world.v1',
+  designKey: 'biomorph-creature',   // reuses the Lab's existing manual-save key
   thresholds: [0, 80, 350, 1000, 2500, 5000],
   slots: [6, 9, 12, 15, 18, 22],
   capacity: [4, 6, 8, 11, 14, 18],
   respecRefund: 0.7,
   freeParts: ['eye', 'jaw', 'fin', 'tail'],
-  drain: { vents: 0.9, trench: 0.7 }
+  drain: { vents: 0.9, trench: 0.7 },
+  maxParts: 24
 };
 const BR = [
   ['pred', 'PREDATION', '#ff426f'], ['def', 'DEFENCE', '#ffb13d'],
@@ -69,16 +74,21 @@ const DEEDS = {
 /* ── live handles ───────────────────────────────────────────────────── */
 const g = n => { try { return window[n]; } catch (e) { return undefined; } };
 const J = () => window.BIOMORPH_JOURNAL || null;
-const zonesSeen = () => { const Z = g('ZONES'); if (!Z) return 0; return Object.values(Z).filter(z => z.seen).length; };
+const gZones = () => { try { return ZONES || null; } catch (e) { return null; } };
+const gDesign = () => { try { return design || null; } catch (e) { return null; } };
+const zonesSeen = () => { const Z = gZones(); if (!Z) return 0; return Object.values(Z).filter(z => z.seen).length; };
 const gen = () => { try { const s = window.BIOMORPH_GENETICS && window.BIOMORPH_GENETICS.store(); return (s && s.you && s.you.gen) || 1; } catch (e) { return 1; } };
 const bossDead = () => { const b = g('boss'); return !!(b && b.dead); };
+const clampF = (v, a, b) => (v < a ? a : v > b ? b : v);
+const clampI = (v, a, b) => (v < a ? a : v > b ? b : v);
+const numIn = (v, a, b, d) => (typeof v === 'number' && isFinite(v) ? clampF(v, a, b) : d);
 
 /* ── state ──────────────────────────────────────────────────────────── */
 const S = { unlocked: [], equipped: [], spent: 0, respecs: 0 };
 const C = { taken: 0, strikes: 0, zaps: 0, distance: 0 };
 let lastFlat = { guard: 0, bite: 0 }, stillT = 0, ambushArmed = false;
 let spinesCd = 0, prevBite = 0, prevZap = 0, prevHp = null, prevPos = null;
-let drainSaid = {};
+let drainSaid = {}, lastName = '', hudT = 0;
 
 function load() {
   try {
@@ -87,7 +97,6 @@ function load() {
     const p = JSON.parse(raw);
     if (!p || typeof p !== 'object') return;
     S.unlocked = Array.isArray(p.unlocked) ? p.unlocked.filter(id => ABY[id]) : [];
-    S.equipped = Array.isArray(p.equipped) ? S.equipped.concat() : [];
     S.equipped = (Array.isArray(p.equipped) ? p.equipped : []).filter(id => S.unlocked.indexOf(id) >= 0);
     S.spent = +p.spent || 0; S.respecs = +p.respecs || 0;
     C.taken = +p.cTaken || 0; C.strikes = +p.cStrikes || 0; C.zaps = +p.cZaps || 0; C.distance = +p.cDist || 0;
@@ -109,13 +118,75 @@ function save() {
     }));
   } catch (e) {}
 }
-const clampI = (v, a, b) => (v < a ? a : v > b ? b : v);
 const has = id => S.unlocked.indexOf(id) >= 0;
 const equipped = id => S.equipped.indexOf(id) >= 0;
 const mastery = br => S.unlocked.filter(id => ABY[id][1].indexOf(br) >= 0).length;
 const capacity = () => CFG.capacity[clampI((g('me') || {}).stage || 0, 0, 5)];
 const used = () => S.equipped.reduce((a, id) => a + ABY[id][4], 0);
 const slots = () => CFG.slots[clampI((g('me') || {}).stage || 0, 0, 5)];
+
+/* ── world (region discovery) persistence ───────────────────────────── */
+let seenSig = null;
+function seenList() {
+  const Z = gZones(); if (!Z) return [];
+  return Object.keys(Z).filter(k => Z[k] && Z[k].seen);
+}
+function restoreWorld() {
+  try {
+    const raw = localStorage.getItem(CFG.worldKey);
+    if (!raw) return;
+    const p = JSON.parse(raw);
+    const Z = gZones();
+    if (!p || !Array.isArray(p.seen) || !Z) return;
+    p.seen.forEach(k => { if (Z[k]) Z[k].seen = true; });
+  } catch (e) {}
+  seenSig = seenList().sort().join(',');
+}
+function saveWorld(force) {
+  const now = seenList().sort().join(',');
+  if (!force && now === seenSig) return;
+  seenSig = now;
+  try { localStorage.setItem(CFG.worldKey, JSON.stringify({ v: 1, seen: now ? now.split(',') : [] })); } catch (e) {}
+}
+
+/* ── creature body persistence (reuses the Lab's own save key) ──────── */
+let designTimer = 0;
+function restoreDesign() {
+  try {
+    const raw = localStorage.getItem(CFG.designKey);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    const design = gDesign();
+    if (!d || !design || !Array.isArray(d.parts)) return;
+    lastName = typeof d.name === 'string' ? d.name : '';
+    const parts = d.parts
+      .filter(p => p && typeof p === 'object' && typeof p.id === 'string' && Array.isArray(p.u) && p.u.length === 3)
+      .slice(0, CFG.maxParts);
+    if (!parts.length) return;
+    design.len = numIn(d.len, .65, 1.9, design.len);
+    design.girth = numIn(d.girth, .6, 1.7, design.girth);
+    if (typeof d.colour === 'number') design.colour = d.colour;
+    if (typeof d.accent === 'number') design.accent = d.accent;
+    if (typeof d.pattern === 'string') design.pattern = d.pattern;
+    if (typeof d.finish === 'string') design.finish = d.finish;
+    design.parts = parts;
+  } catch (e) {}
+}
+function saveDesign() {
+  const design = gDesign(); if (!design) return;
+  try {
+    const el = document.getElementById('creature-name');
+    if (el && el.value) lastName = el.value;
+    localStorage.setItem(CFG.designKey, JSON.stringify({
+      len: design.len, girth: design.girth, colour: design.colour, accent: design.accent,
+      pattern: design.pattern, finish: design.finish, parts: design.parts, name: lastName
+    }));
+  } catch (e) {}
+}
+function scheduleDesignSave() {
+  clearTimeout(designTimer);
+  designTimer = setTimeout(saveDesign, 600);
+}
 
 /* ── milestones / stages ────────────────────────────────────────────── */
 const MILE = [
@@ -126,6 +197,8 @@ const MILE = [
   ['Analyse the deep hunter and reach generation 3', () => J() && J().tierOf('deep') >= 2 && gen() >= 3],
   ['Defeat the Terror and analyse 4 species', () => bossDead() && J() && J().countTier(2) >= 4]
 ];
+const stageName = i => (g('STAGES') && g('STAGES')[i] && g('STAGES')[i][0]) ||
+  ['Primitive', 'Developing', 'Adapted', 'Specialised', 'Advanced', 'Exceptional'][i];
 function stageEligible() {
   const me = g('me'); if (!me || me.stage >= 5) return null;
   const n = me.stage + 1;
@@ -142,7 +215,6 @@ function evolve() {
   say('Evolved: ' + stageName(e.n) + '. Press E for the Lab, T for the Evolution Tree.');
   save(); refreshHUD(); render();
 }
-const stageName = i => (g('STAGES') && g('STAGES')[i] && g('STAGES')[i][0]) || ['Primitive', 'Developing', 'Adapted', 'Specialised', 'Advanced', 'Exceptional'][i];
 
 /* ── shared anatomical permission (single source of truth) ──────────── */
 function reason(id) {
@@ -155,6 +227,7 @@ window.BIOMORPH_PERMS = { reason, free: CFG.freeParts.slice() };
 window.BIOMORPH_UNLOCKS = id => reason(id);
 
 /* ── ability rules ──────────────────────────────────────────────────── */
+const brName = id => (BR.find(b => b[0] === id) || [, id])[1];
 function abilityState(id) {
   const a = ABY[id]; if (!a) return { ok: false, why: 'Unknown node' };
   const me = g('me') || { stage: 0, dna: 0 };
@@ -165,19 +238,18 @@ function abilityState(id) {
     const need = a[1].length > 1 ? 2 : a[2] - 1;
     if (mastery(br) < need) return { ok: false, why: 'Requires ' + brName(br) + ' mastery ' + need };
   }
-  if (a[6] && a[6].req) for (const r of a[6].req) if (!has(r)) return { ok: false, why: 'Requires ' + ABY[r][3] };
+  if (a[7] && a[7].req) for (const r of a[7].req) if (!has(r)) return { ok: false, why: 'Requires ' + ABY[r][3] };
   const deed = DEEDS[id];
   if (deed && !deed[1]()) return { ok: false, why: 'Deed: ' + deed[0] };
   if (me.dna < a[3]) return { ok: false, why: 'Needs ' + a[3] + ' DNA' };
   return { ok: true };
 }
-const brName = id => (BR.find(b => b[0] === id) || [, id])[1];
 function unlock(id) {
-  const st = abilityState(id); const me = g('me');
-  if (!st.ok || st.owned || !me) return say(st.why || 'Cannot unlock.');
+  const stt = abilityState(id); const me = g('me');
+  if (!stt.ok || stt.owned || !me) return say(stt.why || 'Cannot unlock.');
   me.dna -= ABY[id][3]; S.spent += ABY[id][3]; S.unlocked.push(id);
   if (used() + ABY[id][4] <= capacity()) S.equipped.push(id);
-  say('Unlocked ' + ABY[id][3 - 3 + 3] + '.');
+  say('Unlocked ' + ABY[id][3] + '.');
   save(); refreshHUD(); render();
 }
 function toggleEquip(id) {
@@ -205,7 +277,7 @@ const OS = window.statsOf;
 function flatMods() {
   const m = { speed: 0, turn: 0, bite: 0, reach: 0, thorns: 0, hp: 0, guard: 0, fog: 0, lure: 0 };
   for (const id of S.equipped) {
-    const fx = ABY[id][6] || {};
+    const fx = ABY[id][7] || {};
     for (const k in m) if (fx[k]) m[k] += fx[k];
   }
   return m;
@@ -222,7 +294,7 @@ if (typeof OS === 'function') {
     return s;
   };
 }
-const fxOn = k => S.equipped.some(id => (ABY[id][6] || {}).fx === k);
+const fxOn = k => S.equipped.some(id => (ABY[id][7] || {}).fx === k);
 const modifiers = {
   studyMul: () => (fxOn('omni') ? .5 : fxOn('reveal40') ? .6 : fxOn('track') ? .7 : 1),
   coneAdd: () => (fxOn('omni') ? .08 : fxOn('reveal40') ? .05 : 0),
@@ -231,7 +303,7 @@ const modifiers = {
 
 /* ── gameplay tick (wrap update; pre + post) ─────────────────────────── */
 function zoneStress() {
-  const Z = g('ZONES'), b = g('body'); if (!Z || !b) return null;
+  const Z = gZones(), b = g('body'); if (!Z || !b) return null;
   for (const key of ['vents', 'trench']) {
     const z = Z[key];
     if (z && Math.hypot(b.position.x - z.x, b.position.z - z.z) < z.r) return key;
@@ -241,39 +313,31 @@ function zoneStress() {
 function pre(dt) {
   const me = g('me'), st = g('stats'), b = g('body');
   if (!me || !st || !b) return;
-  /* bracing + ambush arm from previous frame stillness */
   const speedNow = prevPos ? b.position.distanceTo(prevPos) / Math.max(dt, .0001) : 99;
   stillT = speedNow < 2 ? stillT + dt : 0;
   st.guard = clampF(lastFlat.guard + (fxOn('brace') && stillT > .5 ? .18 : 0), 0, .8);
   ambushArmed = fxOn('ambush') && stillT > 2;
   st.bite = lastFlat.bite * (ambushArmed ? 2.5 : 1);
-  /* energy regen bonuses */
   if (fxOn('jet')) me.energy = clampF(me.energy + .35 * dt, 0, 1);
   if (fxOn('pelagic')) me.energy = clampF(me.energy + .12 * dt, 0, 1);
-  /* reveal concealed creatures */
   const rr = modifiers.revealRadius();
   if (rr) for (const c of (g('npcs') || [])) if (c && c.hidden && c.mesh && c.mesh.position.distanceTo(b.position) < rr) c.hidden = false;
-  /* stunned creatures hold position */
   for (const c of (g('npcs') || [])) if (c && c.evoStun > 0) c._px = c.mesh.position.clone();
 }
 function post(dt, t) {
   const me = g('me'), st = g('stats'), b = g('body');
   if (!me || !b) return;
   const npcs = g('npcs') || [];
-  /* distance */
   if (prevPos) C.distance += b.position.distanceTo(prevPos);
   prevPos = b.position.clone();
-  /* environmental stress */
   const zone = zoneStress();
   const immune = fxOn('abyssal') || fxOn('living') || (zone === 'vents' && fxOn('vent')) || (zone === 'trench' && fxOn('trench'));
   if (zone && !immune) {
     me.hp -= CFG.drain[zone] * dt;
     if (!drainSaid[zone]) { drainSaid[zone] = true; say(zone === 'vents' ? 'Vent heat is scalding you. Adaptation would nullify it.' : 'Trench pressure is crushing you. Adaptation would nullify it.'); }
   } else if (zone) drainSaid[zone] = false;
-  /* regeneration */
   if (fxOn('abyssal')) me.hp = Math.min(window.maxHp(), me.hp + 1.2 * dt);
   else if (fxOn('regen8')) me.hp = Math.min(window.maxHp(), me.hp + .8 * dt);
-  /* event detection */
   const biteFired = me.bite > prevBite + .2;
   const zapFired = me.zapCd > prevZap + 1;
   const hpDrop = prevHp !== null && me.hp < prevHp - 1.2;
@@ -284,7 +348,7 @@ function post(dt, t) {
     const reach = (b.scale.x + 1) * 4;
     for (const c of npcs) if (c && !c.dead && c.mesh) { const d = c.mesh.position.distanceTo(b.position); if (d < reach && d < td) { td = d; target = c; } }
     if (target) {
-      if (fxOn('grapple')) { target.cd = Math.max(target.cd, 2.5); target.hunger = 14; }
+      if (fxOn('grapple')) { target.cd = Math.max(target.cd || 0, 2.5); target.hunger = 14; }
       if (fxOn('rend')) { target.tox = Math.max(target.tox || 0, 3); target.toxT = Math.max(target.toxT || 0, 3); }
       if (fxOn('execute') && target.hp / target.k.hp < .15) safeHurt(target, 9999);
     }
@@ -294,7 +358,7 @@ function post(dt, t) {
     const stunT = fxOn('storm') ? 4 : fxOn('stun') ? 2.5 : 0;
     const radius = 8 + (st ? st.zap : 0) * 3 + (fxOn('storm') ? 6 : 0) + (fxOn('electro') ? 4 : 0);
     const hit = [];
-    for (const c of npcs) if (c && !c.dead && c.mesh && c.mesh.position.distanceTo(b.position) < radius) { hit.push(c); if (stunT) { c.evoStun = stunT; c.cd = Math.max(c.cd, stunT); } }
+    for (const c of npcs) if (c && !c.dead && c.mesh && c.mesh.position.distanceTo(b.position) < radius) { hit.push(c); if (stunT) { c.evoStun = stunT; c.cd = Math.max(c.cd || 0, stunT); } }
     if (fxOn('storm') && st) for (const c of hit) safeHurt(c, st.zap * 9);
     if (fxOn('chain') && st) {
       let extra = 0;
@@ -311,30 +375,51 @@ function post(dt, t) {
       spinesCd = 6;
       for (const c of npcs) if (c && !c.dead && c.mesh && c.mesh.position.distanceTo(b.position) < 6) safeHurt(c, 8);
     }
-    if (fxOn('static') || fxOn('b1')) { /* alias guard */ }
     if (has('b1') && equipped('b1')) {
       let near = null, nd = 6;
       for (const c of npcs) if (c && !c.dead && c.k.dmg > 0 && c.mesh) { const d = c.mesh.position.distanceTo(b.position); if (d < nd) { nd = d; near = c; } }
       if (near) safeHurt(near, 4);
     }
   }
-  /* apply stun hold (cancel ecoStep movement) */
   for (const c of npcs) if (c && c.evoStun > 0) { c.evoStun -= dt; if (c._px) c.mesh.position.copy(c._px); }
-  /* taken counter (player kills) */
   for (const c of npcs) {
     if (c && c._wasDead === false && c.dead === true && biteFired) C.taken++;
     if (c) c._wasDead = !!c.dead;
   }
   prevBite = me.bite; prevZap = me.zapCd; prevHp = me.hp;
+  saveWorld(false);
+  hudT += dt;
+  if (hudT > 1) { hudT = 0; refreshHUD(); }
   saveThrottled();
 }
-const clampF = (v, a, b) => (v < a ? a : v > b ? b : v);
 function safeHurt(c, d) { try { window.hurt(c, d); } catch (e) {} }
 const OU = window.update;
 if (typeof OU === 'function') window.update = function (dt, t) { pre(dt); OU(dt, t); post(dt, t); };
 let saveT = 0;
 function saveThrottled() { clearTimeout(saveT); saveT = setTimeout(save, 800); }
+/* DNA intake: bank both currencies, defer stage decisions to this module. */
 window.gain = function (n) { const m = g('me'); if (!m) return; m.dna += n; m.total += n; checkStage(); };
+
+/* ── Lab / editor hooks: autosave the body, restore its name ─────────── */
+const ORF = window.refresh;
+if (typeof ORF === 'function') {
+  window.refresh = function () { const r = ORF.apply(this, arguments); scheduleDesignSave(); return r; };
+}
+const ORB = window.rebuild;
+if (typeof ORB === 'function') {
+  window.rebuild = function () { const r = ORB.apply(this, arguments); scheduleDesignSave(); return r; };
+}
+const OLAB = window.openLab;
+if (typeof OLAB === 'function') {
+  window.openLab = function () {
+    const r = OLAB.apply(this, arguments);
+    try {
+      const el = document.getElementById('creature-name');
+      if (el && lastName && !el.value) el.value = lastName;
+    } catch (e) {}
+    return r;
+  };
+}
 
 /* ── HUD strip + launcher ───────────────────────────────────────────── */
 let strip, launchBtn;
@@ -411,7 +496,6 @@ function render() {
   document.getElementById('ev-life').textContent = Math.round(me.total);
   document.getElementById('ev-captxt').textContent = used() + '/' + capacity();
   document.getElementById('ev-capfill').style.width = (capacity() ? used() / capacity() * 100 : 0) + '%';
-  /* stage rail */
   const e = stageEligible();
   let rail = '<div class="ev-stages">';
   for (let i = 0; i < 6; i++) {
@@ -426,7 +510,6 @@ function render() {
   } else rail += '<div class="ev-next"><span class="ev-nextlab">FINAL STAGE REACHED</span><span class="ev-req ok">✓ Exceptional</span></div>';
   document.getElementById('ev-rail').innerHTML = rail;
   const eb = document.getElementById('ev-evolve'); if (eb) eb.onclick = evolve;
-  /* canvas: connectors + nodes */
   let svg = '<svg class="ev-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet">';
   for (let i = 0; i < 6; i++) {
     const col = BR[i][2];
@@ -436,8 +519,8 @@ function render() {
   for (const a of AB) if (a[1].length > 1) {
     const p = nodePos(a);
     for (const br of a[1]) {
-      const q = [bx(BR.findIndex(b => b[0] === br)), ty(2)];
-      svg += '<path d="M' + q[0] + ' ' + q[1] + ' Q' + q[0] + ' ' + p[1] + ' ' + p[0] + ' ' + p[1] + '" fill="none" stroke="#d8c58a" stroke-opacity=".35" stroke-width="2" stroke-dasharray="5 4"/>';
+      const q2 = [bx(BR.findIndex(b => b[0] === br)), ty(2)];
+      svg += '<path d="M' + q2[0] + ' ' + q2[1] + ' Q' + q2[0] + ' ' + p[1] + ' ' + p[0] + ' ' + p[1] + '" fill="none" stroke="#d8c58a" stroke-opacity=".35" stroke-width="2" stroke-dasharray="5 4"/>';
     }
   }
   svg += '</svg>';
@@ -455,19 +538,19 @@ function render() {
   mast += '</div>';
   document.getElementById('ev-canvas').innerHTML = mast + svg + '<div class="ev-nodes" style="width:' + W + 'px;height:' + H + 'px">' + nodes + '</div>';
   document.getElementById('ev-canvas').querySelectorAll('.ev-node').forEach(n => { n.onclick = () => { ui.sel = n.dataset.id; render(); }; });
-  /* inspector */
   const insp = document.getElementById('ev-insp');
-  if (!ui.sel) { insp.innerHTML = '<div class="ev-i-empty"><b>SELECT A NODE</b><p>Click any ability in the tree to inspect its effects, requirements, DNA cost and genome capacity. Unlocking is permanent; equipping is free and limited only by capacity.</p></div>'; }
-  else {
+  if (!ui.sel) {
+    insp.innerHTML = '<div class="ev-i-empty"><b>SELECT A NODE</b><p>Click any ability in the tree to inspect its effects, requirements, DNA cost and genome capacity. Unlocking is permanent; equipping is free and limited only by capacity.</p></div>';
+  } else {
     const a = ABY[ui.sel], stt = abilityState(ui.sel);
     const reqs = [];
     reqs.push(['Stage ' + stageName(a[2] >= 4 ? 4 : a[2]), (g('me') || { stage: 0 }).stage >= (a[2] >= 4 ? 4 : a[2])]);
     for (const br of a[1]) reqs.push([brName(br) + ' mastery ' + (a[1].length > 1 ? 2 : a[2] - 1), mastery(br) >= (a[1].length > 1 ? 2 : a[2] - 1)]);
-    if (a[6] && a[6].req) for (const r of a[6].req) reqs.push([ABY[r][3], has(r)]);
+    if (a[7] && a[7].req) for (const r of a[7].req) reqs.push([ABY[r][3], has(r)]);
     if (DEEDS[ui.sel]) reqs.push([DEEDS[ui.sel][0], DEEDS[ui.sel][1]()]);
     reqs.push([a[3] + ' DNA', (g('me') || { dna: 0 }).dna >= a[3]]);
     insp.innerHTML = '<div class="ev-i-head" style="--nc:' + (a[1].length > 1 ? '#d8c58a' : BR.find(b => b[0] === a[1][0])[2]) + '"><b>' + a[3] + '</b><span>' + a[1].map(brName).join(' + ') + ' · TIER ' + a[2] + '</span></div>' +
-      '<p class="ev-i-desc">' + a[5] + '</p>' +
+      '<p class="ev-i-desc">' + a[6] + '</p>' +
       '<div class="ev-i-nums"><span>DNA COST <b>' + a[3] + '</b></span><span>CAPACITY <b>' + a[4] + '</b></span></div>' +
       '<ul class="ev-i-reqs">' + reqs.map(r => '<li class="' + (r[1] ? 'ok' : '') + '">' + (r[1] ? '✓' : '○') + ' ' + r[0] + '</li>').join('') + '</ul>' +
       (has(ui.sel)
@@ -494,7 +577,7 @@ function closeTree(toWater) {
   ui.open = false;
   ui.root.classList.remove('on');
   document.body.classList.remove('evo-open');
-  save();
+  save(); saveWorld(true); saveDesign();
   if (ui.wasMenu && !toWater) { const st = document.getElementById('start'); if (st) st.hidden = false; return; }
   try { window.dive(); } catch (e) { try { window.paused = false; window.renderer.domElement.requestPointerLock(); } catch (x) {} }
 }
@@ -513,6 +596,9 @@ document.addEventListener('pointerlockchange', () => {
   const st = document.getElementById('start'); if (st) st.hidden = true;
   try { window.paused = true; } catch (e) {}
 });
+function flushAll() { save(); saveWorld(true); saveDesign(); }
+addEventListener('beforeunload', flushAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushAll(); });
 
 /* ── public API ─────────────────────────────────────────────────────── */
 window.BIOMORPH_EVOLUTION = {
@@ -521,14 +607,22 @@ window.BIOMORPH_EVOLUTION = {
   lifetime: () => (g('me') || { total: 0 }).total,
   spendable: () => (g('me') || { dna: 0 }).dna,
   stageEligible, checkStage, evolve, unlock, toggleEquip, respec,
-  modifiers, counters: C, abilities: ABY, open: openTree
+  modifiers, counters: C, abilities: ABY, open: openTree,
+  saveAll: flushAll
 };
 
 /* ── boot ───────────────────────────────────────────────────────────── */
 load();
+restoreWorld();
+restoreDesign();
 buildChrome();
 buildTree();
-try { window.rebuild(); } catch (e) {}
+try {
+  window.rebuild();
+  const me = g('me');
+  if (me) me.hp = Math.min(me.hp, window.maxHp());
+} catch (e) {}
 save();
+saveWorld(true);
 refreshHUD();
 })();
