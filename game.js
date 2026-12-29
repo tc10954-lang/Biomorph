@@ -602,9 +602,12 @@ scene.add(beaconBase);
 // ---------- Player ----------
 buildRegions();
 const STAGES = [
-['Microbe', 0, .45],
-['Small Organism', 60, .9],
-['Predator', 220, 1.6]
+['Primitive', 0, .45],
+['Developing', 80, .7],
+['Adapted', 350, 1.0],
+['Specialised', 1000, 1.35],
+['Advanced', 2500, 1.8],
+['Exceptional', 5000, 2.4]
 ];
 const PARTS = {
 tail: ['Tail: swim faster', 0, 15],
