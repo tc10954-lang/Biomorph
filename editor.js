@@ -15,7 +15,8 @@ function remember(){history.push(cloneDesign());if(history.length>40)history.shi
 function restore(d){Object.assign(design,JSON.parse(JSON.stringify(d)));refresh();}
 function undo(){if(!history.length)return;future.push(cloneDesign());restore(history.pop());}
 function redo(){if(!future.length)return;history.push(cloneDesign());restore(future.pop());}
-const slots=()=> (window.BIOMORPH_EVOLUTION ? window.BIOMORPH_EVOLUTION.slots() : ([6,12,20][me.stage]||20));function rebuildPreview(){if(preview){lab.remove(preview);preview.traverse(o=>{if(o.geometry&&o.geometry!==GEO.ball&&o.geometry!==GEO.lowBall&&o.geometry!==GEO.cone)o.geometry.dispose();if(o.material){if(o.material.map)o.material.map.dispose();o.material.dispose();}});}preview=buildCreature(design);lab.add(preview);}
+const slots=()=> (window.BIOMORPH_EVOLUTION ? window.BIOMORPH_EVOLUTION.slots() : ([6,12,20][me.stage]||20));
+function rebuildPreview(){if(preview){lab.remove(preview);preview.traverse(o=>{if(o.geometry&&o.geometry!==GEO.ball&&o.geometry!==GEO.lowBall&&o.geometry!==GEO.cone)o.geometry.dispose();if(o.material){if(o.material.map)o.material.map.dispose();o.material.dispose();}});}preview=buildCreature(design);lab.add(preview);}
 function panelMarkup(){return `
  <div class="lab-tabs"><button data-mode="build">BUILD</button><button data-mode="paint">PAINT</button><button data-mode="shape">SHAPE</button><button data-mode="test">TEST</button></div>
  <div id="labinfo"></div>
