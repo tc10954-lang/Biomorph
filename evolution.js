@@ -334,8 +334,7 @@ const OU = window.update;
 if (typeof OU === 'function') window.update = function (dt, t) { pre(dt); OU(dt, t); post(dt, t); };
 let saveT = 0;
 function saveThrottled() { clearTimeout(saveT); saveT = setTimeout(save, 800); }
-const OG = window.gain;
-if (typeof OG === 'function') window.gain = function (n) { const r = OG(n); checkStage(); return r; };
+window.gain = function (n) { const m = g('me'); if (!m) return; m.dna += n; m.total += n; checkStage(); };
 
 /* ── HUD strip + launcher ───────────────────────────────────────────── */
 let strip, launchBtn;
