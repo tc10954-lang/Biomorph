@@ -173,8 +173,15 @@ snapper: { 1: ['pectoral'], 2: ['fan'] },
       ? 'Locked — catalogue ' + who + ' by studying it in the water.'
       : 'Locked — analyse ' + who + ' by taking ' + m.need + ' specimen' + (m.need === 1 ? '' : 's') + '.';
   }
-  window.BIOMORPH_UNLOCKS = id => lockReason(id);
-
+window.BIOMORPH_JOURNAL = {
+  researchReason: lockReason,
+  tierOf, countTier,
+  takenTotal: () => roster.reduce((a, k) => a + ((db.entries[k] && db.entries[k].taken) || 0), 0),
+  hitsTotal: () => roster.reduce((a, k) => a + ((db.entries[k] && db.entries[k].hits) || 0), 0)
+};
+const _researchLock = lockReason;
+lockReason = id => (window.BIOMORPH_EVOLUTION ? window.BIOMORPH_EVOLUTION.reason(id) : _researchLock(id));
+if (!window.BIOMORPH_UNLOCKS) window.BIOMORPH_UNLOCKS = id => lockReason(id);
   /* ── derived model ─────────────────────────────────────────────────── */
   const ORDER = ['nibbler', 'grazer', 'snapper', 'lurker', 'deep', 'boss'];
   const roster = KIND ? Object.keys(KIND).sort((a, b) => {
