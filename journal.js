@@ -175,7 +175,8 @@ snapper: { 1: ['pectoral'], 2: ['fan'] },
   }
 window.BIOMORPH_JOURNAL = {
   researchReason: lockReason,
-  tierOf, countTier,
+  tierOf: id => tierOf(id),
+  countTier: t => countTier(t),
   takenTotal: () => roster.reduce((a, k) => a + ((db.entries[k] && db.entries[k].taken) || 0), 0),
   hitsTotal: () => roster.reduce((a, k) => a + ((db.entries[k] && db.entries[k].hits) || 0), 0)
 };
