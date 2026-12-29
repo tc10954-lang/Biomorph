@@ -142,8 +142,8 @@
   const TEACH = {
     nibbler: { 1: ['whisker'], 2: ['gills'] },
     grazer: { 1: ['frill'], 2: ['eelTail'] },
-    snapper: { 1: ['jaw', 'pectoral'], 2: ['fan'] },
-    lurker: { 1: ['spike', 'tentacle'], 2: ['horn'] },
+snapper: { 1: ['pectoral'], 2: ['fan'] },
+     lurker: { 1: ['spike', 'tentacle'], 2: ['horn'] },
     deep: { 1: ['armour', 'dorsal'], 2: ['toxin'] },
     boss: { 1: ['lure'], 2: ['zap'] }
   };
